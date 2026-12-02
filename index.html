@@ -70,6 +70,36 @@ button,input{font:inherit;color:inherit}
   </nav>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
+import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, setPersistence, browserLocalPersistence } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+import { initializeFirestore, persistentLocalCache, persistentSingleTabManager, doc, onSnapshot, setDoc } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+const firebaseConfig = {
+  apiKey: "AIzaSyDGrMpQkM97xXodaa7OOkV-mDK34D05BOo",
+  authDomain: "shaot-app.firebaseapp.com",
+  projectId: "shaot-app",
+  storageBucket: "shaot-app.firebasestorage.app",
+  messagingSenderId: "596522989079",
+  appId: "1:596522989079:web:204cdeaff19315470ace52"
+};
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+auth.languageCode = 'he';
+setPersistence(auth, browserLocalPersistence).catch(()=>{});
+let db;
+try { db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentSingleTabManager() }) }); }
+catch (e) { db = initializeFirestore(app, {}); }
+window.FB = {
+  onAuth: cb => onAuthStateChanged(auth, cb),
+  register: (e, p) => createUserWithEmailAndPassword(auth, e, p),
+  login: (e, p) => signInWithEmailAndPassword(auth, e, p),
+  reset: e => sendPasswordResetEmail(auth, e),
+  logout: () => signOut(auth),
+  watch: (uid, next, err) => onSnapshot(doc(db, 'users', uid), { includeMetadataChanges: true }, next, err),
+  write: (uid, data) => setDoc(doc(db, 'users', uid), data)
+};
+window.dispatchEvent(new Event('fb-ready'));
+</script>
 <script>
 {
 const KEY='shaot-v1';
@@ -93,7 +123,12 @@ const I={
 let D={name:'',phone:'',studios:[],shifts:[]};
 try{const raw=localStorage.getItem(KEY);if(raw){const p=JSON.parse(raw);if(p&&Array.isArray(p.studios)&&Array.isArray(p.shifts))D=Object.assign(D,p)}}catch(e){}
 let storageOk=true;
-function save(){try{localStorage.setItem(KEY,JSON.stringify(D));storageOk=true}catch(e){storageOk=false}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(D));storageOk=true}catch(e){storageOk=false}cloudSave()}
+let cloudT,cloudBusy=false,cloudAgain=false;
+function cloudSave(){if(!user||!cloudReady||!window.FB)return;clearTimeout(cloudT);cloudT=setTimeout(cloudPush,400)}
+async function cloudPush(){if(cloudBusy){cloudAgain=true;return}cloudBusy=true;
+  try{await window.FB.write(user.uid,JSON.parse(JSON.stringify(Object.assign({},D,{updated:Date.now()}))))}catch(e){syncState='err'}
+  cloudBusy=false;if(cloudAgain){cloudAgain=false;cloudPush()}}
 let saveT;function saveSoon(){clearTimeout(saveT);saveT=setTimeout(save,300)}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 
@@ -120,26 +155,34 @@ const sum=items=>items.reduce((a,h)=>{const q=hrs(h.a,h.b);a.q+=q;a.m+=q*h.r;ret
 const phoneIntl=t=>{let n=String(t||'').replace(/\D/g,'');if(n.startsWith('972'))return n;if(n.startsWith('0'))n=n.slice(1);return n?'972'+n:''};
 
 /* ---------- ui state ---------- */
-let regName='',regPhone='',tab='add',sel=null,date=todayIso(),from='17:00',to='20:00',err='',toast='',info='',open=null,editId=null,undo=null,confirmDel=null;
+let regName='',regPhone='',regEmail='',regPass='',authMode='register',authBusy=false,user=null,authReady=false,cloudReady=false,unsub=null,syncState='',tab='add',sel=null,date=todayIso(),from='17:00',to='20:00',err='',toast='',info='',open=null,editId=null,undo=null,confirmDel=null;
 let month=todayIso().slice(0,7);
 function lastTimes(id){const l=D.shifts.filter(h=>h.s===id).sort(byTime).pop();if(l){from=l.a;to=l.b}}
 function ensureSel(){const a=active();if(!a.find(s=>s.id===sel)){sel=a.length?a[0].id:null;if(sel)lastTimes(sel)}}
 
 /* ---------- screens ---------- */
-function welcomeView(){
-  return `<div style="padding-top:8vh;text-align:center">
-    <img src="icon-192.png" alt="" width="84" height="84" style="border-radius:22px;margin-bottom:18px">
-    <div class="h" style="margin-bottom:6px">ברוכה הבאה</div>
-    <div class="mut" style="margin-bottom:28px">כמה פרטים קטנים ומתחילים</div></div>
-  <div class="sec">שם</div>
+function authView(){
+  const reg=authMode==='register';
+  return `<div style="padding-top:6vh;text-align:center">
+    <img src="icon-192.png" alt="" width="80" height="80" style="border-radius:22px;margin-bottom:16px">
+    <div class="h" style="margin-bottom:6px">${reg?'ברוכה הבאה':'כיף שחזרת'}</div>
+    <div class="mut" style="margin-bottom:26px">${reg?'פותחים חשבון פעם אחת, וכל הנתונים נשמרים בענן':'התחברי עם המייל והסיסמה שלך'}</div></div>
+  ${reg?`<div class="sec">שם</div>
   <input class="fi" id="wname" value="${esc(regName)}" placeholder="השם שלך" autocomplete="given-name" style="background:var(--card);margin-bottom:14px">
   <div class="sec">מספר טלפון</div>
-  <input class="fi" id="wphone" dir="ltr" type="tel" inputmode="tel" autocomplete="tel" value="${esc(regPhone)}" placeholder="05X-XXXXXXX" style="background:var(--card);text-align:right">
+  <input class="fi" id="wphone" dir="ltr" type="tel" inputmode="tel" autocomplete="tel" value="${esc(regPhone)}" placeholder="05X-XXXXXXX" style="background:var(--card);text-align:right;margin-bottom:14px">`:''}
+  <div class="sec">מייל</div>
+  <input class="fi" id="wemail" dir="ltr" type="email" inputmode="email" autocomplete="email" value="${esc(regEmail)}" placeholder="name@gmail.com" style="background:var(--card);text-align:right;margin-bottom:14px">
+  <div class="sec">סיסמה</div>
+  <input class="fi" id="wpass" dir="ltr" type="password" autocomplete="${reg?'new-password':'current-password'}" value="${esc(regPass)}" placeholder="${reg?'לפחות 6 תווים':''}" style="background:var(--card);text-align:right">
   ${err?`<div class="err">${esc(err)}</div>`:''}
-  <div style="margin-top:24px"><button class="go" data-act="register">בואי נתחיל</button></div>
-  <div class="mut" style="font-size:12px;text-align:center;margin-top:14px">הפרטים נשמרים רק בטלפון שלך ומופיעים בדוחות</div>`;
+  ${info?`<div class="note info" style="margin:12px 0 0">${esc(info)}</div>`:''}
+  <div style="margin-top:22px"><button class="go" data-act="${reg?'register':'login'}" ${authBusy?'aria-busy="true"':''}>${authBusy?'רגע…':reg?'יצירת חשבון':'התחברות'}</button></div>
+  <div style="text-align:center;margin-top:12px">${reg?`<button class="ghost" data-act="toLogin">כבר יש לי חשבון</button>`:`<button class="ghost" data-act="toRegister">אין לי חשבון עדיין</button><br><button class="ghost" data-act="forgot">שכחתי סיסמה</button>`}</div>`;
 }
-
+function loadingView(t){return `<div class="empty mut" style="padding-top:30vh"><img src="icon-192.png" alt="" width="64" height="64" style="border-radius:18px;margin-bottom:14px;opacity:.85"><div>${esc(t||'טוען…')}</div></div>`}
+const AUTH_ERR={'auth/email-already-in-use':'כבר יש חשבון עם המייל הזה. נסי להתחבר.','auth/invalid-email':'כתובת המייל לא תקינה','auth/weak-password':'הסיסמה צריכה להיות לפחות 6 תווים','auth/invalid-credential':'המייל או הסיסמה לא נכונים','auth/wrong-password':'המייל או הסיסמה לא נכונים','auth/user-not-found':'לא מצאתי חשבון עם המייל הזה','auth/too-many-requests':'יותר מדי ניסיונות. נסי שוב בעוד כמה דקות.','auth/network-request-failed':'אין חיבור לאינטרנט. נסי שוב כשיש קליטה.','auth/missing-password':'צריך סיסמה'};
+const authErr=e=>AUTH_ERR[e&&e.code]||'משהו לא הסתדר. נסי שוב.';
 function addView(){
   ensureSel();
   const a=active();
@@ -205,9 +248,10 @@ function studiosView(){
   ${a.length?'<div class="mut" style="font-size:12px;margin:-2px 4px 18px">שינוי תעריף חל על משמרות חדשות בלבד. משמרות שכבר נרשמו שומרות את התעריף שלהן.</div>':''}
   <div class="sec" style="margin-top:22px">הפרופיל שלי (מופיע בדוחות ובהודעות)</div>
   <div class="card"><div class="sec" style="margin-bottom:4px">שם</div><input class="fi" id="myname" value="${esc(D.name)}" placeholder="השם שלך">
-  <div class="sec" style="margin:8px 0 4px">טלפון</div><input class="fi" id="myphone" dir="ltr" type="tel" inputmode="tel" value="${esc(D.phone)}" placeholder="05X-XXXXXXX" style="text-align:right"></div>
+  <div class="sec" style="margin:8px 0 4px">טלפון</div><input class="fi" id="myphone" dir="ltr" type="tel" inputmode="tel" value="${esc(D.phone)}" placeholder="05X-XXXXXXX" style="text-align:right">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:13px"><span class="mut" dir="ltr">${esc(user&&user.email||'')}</span><button class="ghost" data-act="logout" style="padding:4px 0">התנתקות</button></div></div>
   <div class="sec" style="margin-top:22px">גיבוי</div>
-  <div class="card" style="font-size:14px"><div class="mut" style="margin-bottom:10px">הנתונים שמורים בטלפון שלך. כדאי לשמור גיבוי מדי פעם, ואם מחליפים טלפון אפשר לשחזר ממנו.</div>
+  <div class="card" style="font-size:14px"><div class="mut" style="margin-bottom:10px">הכול נשמר אוטומטית בענן בחשבון שלך. אם תרצי גם עותק משלך, אפשר לשמור קובץ גיבוי.</div>
   <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><button class="go" data-act="backup" style="padding:11px;font-size:14px">שמירת גיבוי</button><label class="go" style="padding:11px;font-size:14px;background:var(--field);position:relative">שחזור מגיבוי<input type="file" id="restore" accept="application/json,.json" style="position:absolute;inset:0;opacity:0;width:100%"></label></div>
   ${info?`<div class="note info" style="margin:10px 0 0">${esc(info)}</div>`:''}</div>
   ${!storageOk?'<div class="err">הדפדפן לא מאפשר לשמור נתונים. פתחי את האפליקציה מחוץ למצב גלישה בסתר.</div>':''}`;
@@ -294,9 +338,11 @@ async function sharePdf(id){
 /* ---------- render & events ---------- */
 const scr=document.getElementById('scr');
 function render(){
-  const reg=!!(D.name&&D.name.trim());
-  document.getElementById('nav').style.display=reg?'':'none';
-  if(!reg){scr.innerHTML=welcomeView();return}
+  const inApp=!!(user&&cloudReady);
+  document.getElementById('nav').style.display=inApp?'':'none';
+  if(!authReady){scr.innerHTML=loadingView('טוען…');return}
+  if(!user){scr.innerHTML=authView();return}
+  if(!cloudReady){scr.innerHTML=loadingView(syncState==='err'?'אין חיבור לאינטרנט. הנתונים ייטענו כשיחזור החיבור.':'טוען את הנתונים שלך…');return}
   scr.innerHTML=tab==='add'?addView():tab==='month'?monthView():studiosView();
   document.querySelectorAll('#nav [data-tab]').forEach(n=>n.classList.toggle('on',n.dataset.tab===tab));
 }
@@ -320,10 +366,24 @@ scr.addEventListener('click',e=>{
   if(a==='newst'||a==='firstStudio'){const k=D.studios.length;D.studios.push({id:uid(),n:'',k,r:150,p:'',t:''});save();tab='studios';confirmDel=null;render();const ins=scr.querySelectorAll('input[data-f="n"]');const last=ins[ins.length-1];if(last){last.focus();last.scrollIntoView({block:'center'})}return}
   if(a==='nodel'){confirmDel=null;render();return}
   if(a==='delst'){const s=st(ds.id);if(s){if(D.shifts.some(h=>h.s===s.id))s.archived=true;else D.studios=D.studios.filter(x=>x.id!==s.id);save()}confirmDel=null;render();return}
-  if(a==='register'){const n=(document.getElementById('wname').value||'').trim(),ph=(document.getElementById('wphone').value||'').trim();
-    if(!n){err='מה השם שלך?';render();return}
-    if(ph.replace(/\D/g,'').length<9){err='צריך מספר טלפון תקין';render();return}
-    D.name=n;D.phone=ph;save();err='';tab='add';render();return}
+  if(a==='toLogin'||a==='toRegister'){authMode=a==='toLogin'?'login':'register';err='';info='';render();return}
+  if(a==='register'||a==='login'||a==='forgot'){
+    if(authBusy)return;
+    const em=regEmail.trim(),pw=regPass;
+    if(!window.FB){err='אין חיבור לאינטרנט. נסי שוב כשיש קליטה.';render();return}
+    if(a==='forgot'){if(!em){err='כתבי את המייל שלך ואז לחצי שוב על "שכחתי סיסמה"';render();return}
+      authBusy=true;render();window.FB.reset(em).then(()=>{info='שלחתי לך מייל לאיפוס הסיסמה';err=''}).catch(e=>{err=authErr(e)}).finally(()=>{authBusy=false;render()});return}
+    if(a==='register'){
+      if(!regName.trim()){err='מה השם שלך?';render();return}
+      if(regPhone.replace(/\D/g,'').length<9){err='צריך מספר טלפון תקין';render();return}
+    }
+    if(!em){err='צריך מייל';render();return}
+    if(!pw){err='צריך סיסמה';render();return}
+    if(a==='register'&&pw.length<6){err='הסיסמה צריכה להיות לפחות 6 תווים';render();return}
+    authBusy=true;err='';info='';render();
+    (a==='register'?window.FB.register(em,pw):window.FB.login(em,pw)).catch(e=>{err=authErr(e);authBusy=false;render()});
+    return}
+  if(a==='logout'){if(unsub){unsub();unsub=null}cloudReady=false;try{localStorage.removeItem(KEY)}catch(e){}D={name:'',phone:'',studios:[],shifts:[]};regPass='';authMode='login';tab='add';window.FB&&window.FB.logout();render();return}
   if(a==='cancelEdit'){editId=null;date=todayIso();err='';render();return}
   if(a==='backup'){const blob=new Blob([JSON.stringify(D,null,1)],{type:'application/json'});const f=new File([blob],`גיבוי-שעות-${todayIso()}.json`,{type:'application/json'});
     if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f]}).catch(()=>{})}
@@ -346,6 +406,8 @@ scr.addEventListener('input',e=>{
   else if(t.id==='fb'){to=t.value;err=''}
   else if(t.id==='wname'){regName=t.value;err=''}
   else if(t.id==='wphone'){regPhone=t.value;err=''}
+  else if(t.id==='wemail'){regEmail=t.value;err=''}
+  else if(t.id==='wpass'){regPass=t.value;err=''}
   else if(t.id==='myname'){if(t.value.trim()){D.name=t.value;saveSoon()}}
   else if(t.id==='myphone'){D.phone=t.value;saveSoon()}
   else if(t.dataset.f){const s=st(t.dataset.id);if(s){s[t.dataset.f]=t.dataset.f==='r'?(Number(t.value)||0):t.value;saveSoon()}}
@@ -362,7 +424,38 @@ window.addEventListener('pagehide',save);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
 
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
-ensureSel();render();
+function startCloud(){
+  if(!window.FB||startCloud.done)return;startCloud.done=true;
+  window.FB.onAuth(u=>{
+    authReady=true;
+    if(unsub){unsub();unsub=null}
+    user=u||null;cloudReady=false;syncState='';
+    if(!user){authBusy=false;render();return}
+    render();
+    const failT=setTimeout(()=>{if(!cloudReady){syncState='err';render()}},10000);
+    unsub=window.FB.watch(user.uid,snap=>{
+      if(!snap.exists()&&snap.metadata.fromCache)return; // wait for the server before deciding the account is new
+      clearTimeout(failT);
+      if(!snap.exists()){
+        // new account: start from registration details, keep anything already on this phone
+        const local=(D.studios.length||D.shifts.length)?D:{studios:[],shifts:[]};
+        D={name:regName.trim()||D.name||'',phone:regPhone.trim()||D.phone||'',studios:local.studios,shifts:local.shifts};
+        cloudReady=true;authBusy=false;save();ensureSel();render();return;
+      }
+      if(snap.metadata.hasPendingWrites&&cloudReady)return;
+      const d=snap.data()||{};
+      D={name:d.name||'',phone:d.phone||'',studios:Array.isArray(d.studios)?d.studios:[],shifts:Array.isArray(d.shifts)?d.shifts:[]};
+      try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){}
+      const first=!cloudReady;cloudReady=true;authBusy=false;syncState='';
+      const ae=document.activeElement;
+      if(first||!(ae&&scr.contains(ae)&&ae.tagName==='INPUT')){ensureSel();render()}
+    },e=>{clearTimeout(failT);syncState='err';render()});
+  });
+}
+window.addEventListener('fb-ready',startCloud);
+startCloud();
+setTimeout(()=>{if(!window.FB&&!authReady){authReady=true;render()}},8000);
+render();
 }
 </script>
 </body>
