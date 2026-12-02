@@ -90,7 +90,7 @@ const I={
 };
 
 /* ---------- data ---------- */
-let D={name:'',studios:[],shifts:[]};
+let D={name:'',phone:'',studios:[],shifts:[]};
 try{const raw=localStorage.getItem(KEY);if(raw){const p=JSON.parse(raw);if(p&&Array.isArray(p.studios)&&Array.isArray(p.shifts))D=Object.assign(D,p)}}catch(e){}
 let storageOk=true;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(D));storageOk=true}catch(e){storageOk=false}}
@@ -120,24 +120,39 @@ const sum=items=>items.reduce((a,h)=>{const q=hrs(h.a,h.b);a.q+=q;a.m+=q*h.r;ret
 const phoneIntl=t=>{let n=String(t||'').replace(/\D/g,'');if(n.startsWith('972'))return n;if(n.startsWith('0'))n=n.slice(1);return n?'972'+n:''};
 
 /* ---------- ui state ---------- */
-let tab='add',sel=null,date=todayIso(),from='17:00',to='20:00',err='',toast='',info='',open=null,editId=null,undo=null,confirmDel=null;
+let regName='',regPhone='',tab='add',sel=null,date=todayIso(),from='17:00',to='20:00',err='',toast='',info='',open=null,editId=null,undo=null,confirmDel=null;
 let month=todayIso().slice(0,7);
 function lastTimes(id){const l=D.shifts.filter(h=>h.s===id).sort(byTime).pop();if(l){from=l.a;to=l.b}}
 function ensureSel(){const a=active();if(!a.find(s=>s.id===sel)){sel=a.length?a[0].id:null;if(sel)lastTimes(sel)}}
 
 /* ---------- screens ---------- */
+function welcomeView(){
+  return `<div style="padding-top:8vh;text-align:center">
+    <img src="icon-192.png" alt="" width="84" height="84" style="border-radius:22px;margin-bottom:18px">
+    <div class="h" style="margin-bottom:6px">ברוכה הבאה</div>
+    <div class="mut" style="margin-bottom:28px">כמה פרטים קטנים ומתחילים</div></div>
+  <div class="sec">שם</div>
+  <input class="fi" id="wname" value="${esc(regName)}" placeholder="השם שלך" autocomplete="given-name" style="background:var(--card);margin-bottom:14px">
+  <div class="sec">מספר טלפון</div>
+  <input class="fi" id="wphone" dir="ltr" type="tel" inputmode="tel" autocomplete="tel" value="${esc(regPhone)}" placeholder="05X-XXXXXXX" style="background:var(--card);text-align:right">
+  ${err?`<div class="err">${esc(err)}</div>`:''}
+  <div style="margin-top:24px"><button class="go" data-act="register">בואי נתחיל</button></div>
+  <div class="mut" style="font-size:12px;text-align:center;margin-top:14px">הפרטים נשמרים רק בטלפון שלך ומופיעים בדוחות</div>`;
+}
+
 function addView(){
   ensureSel();
   const a=active();
   const head=new Date().toLocaleDateString('he-IL',{weekday:'long',day:'numeric',month:'long'});
-  if(!a.length) return `<div class="mut" style="font-size:13px">${esc(head)}</div><div class="h">היי${D.name?' '+esc(D.name):''}</div>
+  const hi=`<div class="mut" style="font-size:13px">${esc(head)}</div><div class="h" style="margin-bottom:${a.length?'4px':'22px'}">היי ${esc(D.name)}</div>`;
+  if(!a.length) return `${hi}
     <div class="card empty"><div style="font-size:17px;font-weight:500;margin-bottom:6px">בואי נתחיל מהסטודיואים</div>
     <div class="mut" style="margin-bottom:18px">מוסיפים פעם אחת את המקומות שבהם את מלמדת, עם התעריף לשעה, ומשם רישום משמרת לוקח שניות.</div>
     <button class="go" data-act="firstStudio">הוספת סטודיו</button></div>`;
   const s=st(sel),ok=from&&to&&hrs(from,to)>0,q=ok?hrs(from,to):0;
   const T=todayIso(),Y=yestIso(),other=date!==T&&date!==Y;
-  return `<div class="mut" style="font-size:13px">${esc(head)}</div>
-  <div class="h">${editId?'עריכת משמרת':'משמרת חדשה'}</div>
+  return `${hi}
+  <div class="mut" style="margin-bottom:20px;font-size:15px">${editId?'עריכת משמרת':'איפה עבדת?'}</div>
   ${toast?`<div class="note ok">${I.check}<span>${esc(toast)}</span></div>`:''}
   <div class="sec">סטודיו</div>
   <div style="margin-bottom:14px">${a.map(x=>{const p=pal(x),on=x.id===sel;return `<button class="pill" data-sel="${esc(x.id)}" style="${on?`background:${p.bg};color:${p.fg};box-shadow:inset 0 0 0 1px ${p.c}`:''}"><span class="dot" style="background:${p.c}"></span>${esc(x.n||'ללא שם')}</button>`}).join('')}</div>
@@ -188,8 +203,9 @@ function studiosView(){
     <div style="text-align:left;margin-top:6px">${confirmDel===s.id?`<span class="mut" style="font-size:13px">להסיר את הסטודיו?</span> <button class="ghost" data-act="delst" data-id="${esc(s.id)}" style="color:var(--err)">הסרה</button><button class="ghost" data-act="nodel">ביטול</button>`:`<button class="ghost" data-askdel="${esc(s.id)}" aria-label="הסרת סטודיו">${I.trash}</button>`}</div>
   </div>`}).join('')}
   ${a.length?'<div class="mut" style="font-size:12px;margin:-2px 4px 18px">שינוי תעריף חל על משמרות חדשות בלבד. משמרות שכבר נרשמו שומרות את התעריף שלהן.</div>':''}
-  <div class="sec" style="margin-top:22px">השם שלך (מופיע בדוחות ובהודעות)</div>
-  <input class="fi" id="myname" value="${esc(D.name)}" placeholder="השם שלך" style="background:var(--card)">
+  <div class="sec" style="margin-top:22px">הפרופיל שלי (מופיע בדוחות ובהודעות)</div>
+  <div class="card"><div class="sec" style="margin-bottom:4px">שם</div><input class="fi" id="myname" value="${esc(D.name)}" placeholder="השם שלך">
+  <div class="sec" style="margin:8px 0 4px">טלפון</div><input class="fi" id="myphone" dir="ltr" type="tel" inputmode="tel" value="${esc(D.phone)}" placeholder="05X-XXXXXXX" style="text-align:right"></div>
   <div class="sec" style="margin-top:22px">גיבוי</div>
   <div class="card" style="font-size:14px"><div class="mut" style="margin-bottom:10px">הנתונים שמורים בטלפון שלך. כדאי לשמור גיבוי מדי פעם, ואם מחליפים טלפון אפשר לשחזר ממנו.</div>
   <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><button class="go" data-act="backup" style="padding:11px;font-size:14px">שמירת גיבוי</button><label class="go" style="padding:11px;font-size:14px;background:var(--field);position:relative">שחזור מגיבוי<input type="file" id="restore" accept="application/json,.json" style="position:absolute;inset:0;opacity:0;width:100%"></label></div>
@@ -222,7 +238,7 @@ async function makePdf(s){
       g.fillStyle=p.c;g.beginPath();g.arc(W-M-12,M+40,12,0,7);g.fill();
       g.fillStyle='#2B2A33';g.font=F(500,56);g.textAlign='right';g.fillText('דוח שעות',W-M-40,M+40);
       g.font=F(400,36);g.fillText(s.n||'',W-M-40,M+110);
-      g.fillStyle='#6B6874';g.font=F(400,28);g.fillText(monthLabel(month)+(D.name?' · '+D.name:''),W-M-40,M+165);
+      g.fillStyle='#6B6874';g.font=F(400,28);g.fillText(monthLabel(month)+(D.name?' · '+D.name:'')+(D.phone?' · '+D.phone:''),W-M-40,M+165);
       y=360;
     }
     const cols=[{t:'תאריך',x:W-M,al:'right'},{t:'יום',x:W-M-200,al:'right'},{t:'משעה',x:W-M-420,al:'right'},{t:'עד שעה',x:W-M-620,al:'right'},{t:'שעות',x:M+20,al:'left'}];
@@ -278,6 +294,9 @@ async function sharePdf(id){
 /* ---------- render & events ---------- */
 const scr=document.getElementById('scr');
 function render(){
+  const reg=!!(D.name&&D.name.trim());
+  document.getElementById('nav').style.display=reg?'':'none';
+  if(!reg){scr.innerHTML=welcomeView();return}
   scr.innerHTML=tab==='add'?addView():tab==='month'?monthView():studiosView();
   document.querySelectorAll('#nav [data-tab]').forEach(n=>n.classList.toggle('on',n.dataset.tab===tab));
 }
@@ -301,6 +320,10 @@ scr.addEventListener('click',e=>{
   if(a==='newst'||a==='firstStudio'){const k=D.studios.length;D.studios.push({id:uid(),n:'',k,r:150,p:'',t:''});save();tab='studios';confirmDel=null;render();const ins=scr.querySelectorAll('input[data-f="n"]');const last=ins[ins.length-1];if(last){last.focus();last.scrollIntoView({block:'center'})}return}
   if(a==='nodel'){confirmDel=null;render();return}
   if(a==='delst'){const s=st(ds.id);if(s){if(D.shifts.some(h=>h.s===s.id))s.archived=true;else D.studios=D.studios.filter(x=>x.id!==s.id);save()}confirmDel=null;render();return}
+  if(a==='register'){const n=(document.getElementById('wname').value||'').trim(),ph=(document.getElementById('wphone').value||'').trim();
+    if(!n){err='מה השם שלך?';render();return}
+    if(ph.replace(/\D/g,'').length<9){err='צריך מספר טלפון תקין';render();return}
+    D.name=n;D.phone=ph;save();err='';tab='add';render();return}
   if(a==='cancelEdit'){editId=null;date=todayIso();err='';render();return}
   if(a==='backup'){const blob=new Blob([JSON.stringify(D,null,1)],{type:'application/json'});const f=new File([blob],`גיבוי-שעות-${todayIso()}.json`,{type:'application/json'});
     if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f]}).catch(()=>{})}
@@ -321,7 +344,10 @@ scr.addEventListener('input',e=>{
   const t=e.target;
   if(t.id==='fa'){from=t.value;err=''}
   else if(t.id==='fb'){to=t.value;err=''}
-  else if(t.id==='myname'){D.name=t.value;saveSoon()}
+  else if(t.id==='wname'){regName=t.value;err=''}
+  else if(t.id==='wphone'){regPhone=t.value;err=''}
+  else if(t.id==='myname'){if(t.value.trim()){D.name=t.value;saveSoon()}}
+  else if(t.id==='myphone'){D.phone=t.value;saveSoon()}
   else if(t.dataset.f){const s=st(t.dataset.id);if(s){s[t.dataset.f]=t.dataset.f==='r'?(Number(t.value)||0):t.value;saveSoon()}}
 });
 scr.addEventListener('change',e=>{
@@ -329,7 +355,7 @@ scr.addEventListener('change',e=>{
   if(t.id==='fd'){date=t.value||todayIso();toast='';render()}
   else if(t.id==='fa'||t.id==='fb'){render()}
   else if(t.id==='restore'&&t.files&&t.files[0]){
-    t.files[0].text().then(txt=>{const p=JSON.parse(txt);if(!p||!Array.isArray(p.studios)||!Array.isArray(p.shifts))throw 0;D={name:p.name||'',studios:p.studios,shifts:p.shifts};save();info=`שוחזרו ${D.studios.length} סטודיואים ו-${D.shifts.length} משמרות`;render()}).catch(()=>{info='הקובץ הזה לא נראה כמו גיבוי של האפליקציה';render()});
+    t.files[0].text().then(txt=>{const p=JSON.parse(txt);if(!p||!Array.isArray(p.studios)||!Array.isArray(p.shifts))throw 0;D={name:p.name||'',phone:p.phone||'',studios:p.studios,shifts:p.shifts};save();info=`שוחזרו ${D.studios.length} סטודיואים ו-${D.shifts.length} משמרות`;render()}).catch(()=>{info='הקובץ הזה לא נראה כמו גיבוי של האפליקציה';render()});
   }
 });
 window.addEventListener('pagehide',save);
