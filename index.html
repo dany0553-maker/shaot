@@ -123,11 +123,11 @@ const I={
 let D={name:'',phone:'',studios:[],shifts:[]};
 try{const raw=localStorage.getItem(KEY);if(raw){const p=JSON.parse(raw);if(p&&Array.isArray(p.studios)&&Array.isArray(p.shifts))D=Object.assign(D,p)}}catch(e){}
 let storageOk=true;
-function save(){try{localStorage.setItem(KEY,JSON.stringify(D));storageOk=true}catch(e){storageOk=false}cloudSave()}
+function save(){D.updated=Date.now();try{localStorage.setItem(KEY,JSON.stringify(D));storageOk=true}catch(e){storageOk=false}cloudSave()}
 let cloudT,cloudBusy=false,cloudAgain=false;
 function cloudSave(){if(!user||!cloudReady||!window.FB)return;clearTimeout(cloudT);cloudT=setTimeout(cloudPush,400)}
 async function cloudPush(){if(cloudBusy){cloudAgain=true;return}cloudBusy=true;
-  try{await window.FB.write(user.uid,JSON.parse(JSON.stringify(Object.assign({},D,{updated:Date.now()}))))}catch(e){syncState='err'}
+  try{await window.FB.write(user.uid,JSON.parse(JSON.stringify(D)))}catch(e){syncState='err'}
   cloudBusy=false;if(cloudAgain){cloudAgain=false;cloudPush()}}
 let saveT;function saveSoon(){clearTimeout(saveT);saveT=setTimeout(save,300)}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
@@ -442,9 +442,11 @@ function startCloud(){
         D={name:regName.trim()||D.name||'',phone:regPhone.trim()||D.phone||'',studios:local.studios,shifts:local.shifts};
         cloudReady=true;authBusy=false;save();ensureSel();render();return;
       }
-      if(snap.metadata.hasPendingWrites&&cloudReady)return;
       const d=snap.data()||{};
-      D={name:d.name||'',phone:d.phone||'',studios:Array.isArray(d.studios)?d.studios:[],shifts:Array.isArray(d.shifts)?d.shifts:[]};
+      const remoteT=Number(d.updated)||0,localT=Number(D.updated)||0;
+      if(cloudReady&&remoteT<=localT)return; // our own echo or an older copy: keep what's on screen
+      if(!cloudReady&&localT>remoteT&&(D.studios.length||D.shifts.length)){cloudReady=true;authBusy=false;cloudSave();ensureSel();render();return} // offline edits on this phone are newer
+      D={name:d.name||'',phone:d.phone||'',studios:Array.isArray(d.studios)?d.studios:[],shifts:Array.isArray(d.shifts)?d.shifts:[],updated:remoteT};
       try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){}
       const first=!cloudReady;cloudReady=true;authBusy=false;syncState='';
       const ae=document.activeElement;
